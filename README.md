@@ -1,126 +1,94 @@
-# 🎭 Expression Challenge App - ScoreMySmile
+# ScoreMySmile
 
-An AI-powered real-time facial expression game built as a **Bring Your Own Project (BYOP)** to explore practical applications of Computer Vision and Machine Learning.
+ScoreMySmile is a local webcam-based expression challenge. The browser captures a
+still image for each round; a Flask API detects a face and runs a Hugging Face
+image-classification model to return softmax scores.
 
----
+> This is an expression-classification demo, not a way to determine someone's
+> internal feelings or diagnose a mental-health condition. Predictions can be
+> inaccurate and are affected by training-data limitations, lighting, pose, and
+> other factors.
 
-## 📌 Problem Statement
+## Demo
 
-In daily life, recognizing and expressing emotions accurately is important for communication, mental health awareness, and human-computer interaction. However, most applications of emotion detection remain passive (analysis only) rather than interactive.
-
-This project addresses the problem of **making emotion recognition engaging and interactive** by transforming it into a game where users actively participate and receive feedback.
-
----
-
-## 💡 Proposed Solution
-
-The **Expression Challenge App** is a real-time system that:
-- Captures user expressions via webcam
-- Detects emotions using a Vision Transformer model
-- Compares detected emotions with target emotions
-- Provides a score based on accuracy
-- Allows retry and continuous improvement
-
-This turns emotion detection into a **gamified learning and interaction experience**.
-
----
-
-## 📸 Demo
-
-### 🏠 Dashboard
 ![Dashboard](./assets/demo1.png)
-
----
-
-### 🎮 Gameplay
 ![Gameplay](./assets/demo2.png)
-
----
-
-### 🏆 Result
 ![Result](./assets/demo3.png)
 
----
+## Architecture
 
-## 🧠 System Architecture
-![Architecture](./assets/architecture.png)
+![System architecture](./assets/architecture.png)
+![Model pipeline](./assets/model.png)
 
----
+## Requirements
 
-## 🤖 Model Pipeline
-![Model](./assets/model.png)
+- Windows, macOS, or Linux
+- Python 3.11, 3.12, or 3.13 (with `venv` and `pip`)
+- A webcam and a modern browser
+- Internet access the first time the model is loaded
 
----
+## Set up
 
-## ⚙️ How It Works
+Run these commands from the repository root:
 
-1. Webcam captures user image  
-2. Image is sent to Flask backend  
-3. OpenCV performs face detection and cropping  
-4. Image is processed and passed to HuggingFace ViT model  
-5. Model outputs emotion probabilities  
-6. Scores are calculated based on target emotion  
-7. Results displayed to user  
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m backend.app
+```
 
----
+> On macOS/Linux, activate with `source .venv/bin/activate`. To avoid `pip` caching large wheels (like PyTorch) on your `C:` drive, pass `--no-cache-dir` or set `PIP_CACHE_DIR` to a folder on `D:`.
 
-## 🚀 Features
+Open <http://127.0.0.1:5000> and allow camera access. The model is downloaded
+and cached locally inside `.cache/huggingface` in the project directory on its
+first prediction (so it does not fill your user profile on `C:`). Set
+`SCOREMYSMILE_CACHE_DIR` (or `HF_HOME`) if you want to store weights elsewhere,
+and set `SCOREMYSMILE_MODEL_ID` before starting the server to use a different
+Hugging Face image-classification model.
 
-- 🎯 Real-time emotion detection using AI  
-- 🎮 Game-based scoring system  
-- 🔁 Retry / retake functionality  
-- 📷 Webcam-based interaction  
-- ⚡ Fast backend inference using Transformers  
+```powershell
+$env:SCOREMYSMILE_MODEL_ID = "organization/model-name"
+python -m backend.app
+```
 
----
+## Tests
 
-## 🧠 Tech Stack
+Install dev dependencies and run the test suite inside the activated `.venv`:
 
-- **Frontend:** HTML, CSS, JavaScript  
-- **Backend:** Flask (Python)  
-- **Computer Vision:** OpenCV  
-- **AI Model:** HuggingFace Vision Transformer  
-- **Others:** NumPy, Torch  
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m pytest
+```
 
----
+> Using `python -m pytest` runs through Python directly instead of `.venv\Scripts\pytest.exe`, which Windows Smart App Control may block.
 
-## 📋 Prerequisites
+The API rejects invalid or oversized images and requests where no face is
+detected. Captured images are processed in memory and are not saved by this app.
 
-Make sure you have the following installed:
+## Model notes
 
-- Python 3.9 or higher  
-- pip (Python package manager)  
-- Git (for cloning the repository)  
-- A webcam (for capturing facial expressions)  
-- Internet connection (required for first-time model download)  
+The default model, [`trpakov/vit-face-expression`](https://huggingface.co/trpakov/vit-face-expression),
+is a ViT fine-tuned on FER2013. Its model card reports 71.16% test accuracy on
+that dataset and notes generalization limitations. Accuracy figures from
+different datasets or evaluation protocols are not directly comparable; model
+changes should be benchmarked on the same held-out examples before adoption.
 
-Optional (recommended):
-- Virtual environment (venv)  
+One candidate to benchmark is
+[`Tanneru/Facial-Emotion-Detection-BEIT-Large`](https://huggingface.co/Tanneru/Facial-Emotion-Detection-BEIT-Large).
+Its model card self-reports roughly 74.6 to 75.0% on its cleaned AffectNet
+evaluation and lists an Apache 2.0 license, but it has about 300 million
+parameters versus 85.8 million for the current model. Those scores are not an
+apples-to-apples comparison, and the larger model may be slower and more
+expensive to host. It is a candidate, not a verified upgrade.
 
----
+## Current architecture and deployment
 
-## ▶️ How to Run
+- `frontend/`: static HTML, CSS, and browser JavaScript
+- `backend/`: Flask API, face detection, and model inference
+- `tests/`: API validation and inference-response tests
 
-### 1️⃣ Clone Repository
-```bash
-https://github.com/TangoCharlieYT/ScoreMySmile.git
-cd ScoreMySmile
-
----
-
-### 2️⃣ Setup Backend
-```bash
-cd backend
-pip install -r requirements.txt
-python app.py
-
-Backend will start at:
-http://127.0.0.1:5000
-
----
-
-### 3️⃣ Run Application
-Open your browser and go to:
-http://127.0.0.1:5000
-
----
+The current app is a single local Flask service and is not yet configured for
+production hosting. In particular, its PyTorch model download and inference
+requirements need to be evaluated against the limits of any serverless host
+before choosing a deployment architecture.

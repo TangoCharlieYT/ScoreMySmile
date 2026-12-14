@@ -23,15 +23,30 @@ let currentRound = 0;
 let scores = [];
 
 async function setupCamera() {
+  let stream;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    const metadataReady = new Promise((resolve, reject) => {
+      video.addEventListener("loadedmetadata", resolve, { once: true });
+      video.addEventListener(
+        "error",
+        () => reject(new Error("Could not read the camera stream")),
+        { once: true }
+      );
+    });
     video.srcObject = stream;
+    await metadataReady;
+    await video.play();
     cameraStatus.innerText = "Camera is on. Ready!";
+    startBtn.disabled = false;
   } catch (error) {
     cameraStatus.innerText = "Camera error: " + error.message;
     cameraStatus.style.color = "red";
     startBtn.disabled = true;
     captureBtn.disabled = true;
+    if (stream) {
+      stream.getTracks().forEach((track) => track.stop());
+    }
   }
 }
 
@@ -55,12 +70,10 @@ function calculateScore(emotionsResult, target) {
   const normalized = normalize(emotionsResult);
 
   const targetScore = normalized[target] || 0;
-
-  const maxOther = Math.max(
-    ...Object.entries(normalized)
-      .filter(([k]) => k !== target)
-      .map(([_, v]) => v)
-  );
+  const otherScores = Object.entries(normalized)
+    .filter(([k]) => k !== target)
+    .map(([_, v]) => v);
+  const maxOther = otherScores.length > 0 ? Math.max(...otherScores) : 0;
 
   return Math.max(0, targetScore - 0.5 * maxOther);
 }
@@ -83,11 +96,23 @@ async function sendImageToServer(imageData) {
 
 // 🔥 better compression
 async function captureCurrentRound() {
+  if (!video.videoWidth || !video.videoHeight) {
+    throw new Error("Camera is not ready");
+  }
   const context = canvas.getContext("2d");
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
   context.drawImage(video, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL("image/jpeg", 0.6);
+}
+
+function renderScoreInfo() {
+  scoreInfo.innerText = scores
+    .map(
+      (score, idx) =>
+        `Round ${idx + 1} (${selectedEmotions[idx]}): ${(score * 100).toFixed(1)}%`
+    )
+    .join("\n");
 }
 
 // 🔥 show top detected emotion
@@ -112,7 +137,7 @@ async function processCapture() {
     retryBtn.disabled = false;
     const topEmotion = getTopEmotion(emotionsResult);
 
-    scoreInfo.innerText += `Round ${currentRound + 1} (${target}): ${(score * 100).toFixed(1)}%\n`;
+    renderScoreInfo();
 
     feedback.innerText = `
 Target: ${target}
@@ -126,16 +151,14 @@ Score: ${(score * 100).toFixed(1)}%
       roundInfo.innerText = `Round ${currentRound + 1} of 3`;
     } else {
       endGame();
-      return; // important
     }
 
   } catch (error) {
     feedback.innerText = `Error: ${error.message}`;
+  } finally {
+    captureBtn.innerText = "Capture";
+    captureBtn.disabled = currentRound >= selectedEmotions.length;
   }
-
-  // 🔥 ALWAYS reset button (key fix)
-  captureBtn.disabled = false;
-  captureBtn.innerText = "Capture";
 }
 
 function endGame() {
@@ -146,6 +169,7 @@ function endGame() {
 
   startBtn.disabled = false;
   captureBtn.disabled = true;
+  retryBtn.disabled = true;
   targetEl.innerText = "-";
   roundInfo.innerText = "Game complete!";
 }
@@ -179,6 +203,7 @@ retryBtn.addEventListener("click", () => {
   // go back one round
   currentRound--;
   scores.pop();
+  renderScoreInfo();
 
   targetEl.innerText = selectedEmotions[currentRound];
   roundInfo.innerText = `Round ${currentRound + 1} of 3`;
